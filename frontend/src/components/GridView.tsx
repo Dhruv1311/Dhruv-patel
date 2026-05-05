@@ -249,6 +249,7 @@ export function GridView({
       cellEls.push(
         <View
           key={`c-${r}-${c}`}
+          testID={`cell-${r}-${c}`}
           style={{
             position: "absolute",
             top: r * cell,

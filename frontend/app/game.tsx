@@ -27,8 +27,10 @@ export default function Game() {
 
   const { width, height } = useWindowDimensions();
   const insetsPad = 24;
-  const maxGrid = Math.min(width - insetsPad * 2, height * 0.55);
-  const gridPx = Math.floor(maxGrid / 8) * 8;
+  const safeW = Math.max(width, 320);
+  const safeH = Math.max(height, 480);
+  const maxGrid = Math.min(safeW - insetsPad * 2, safeH * 0.55);
+  const gridPx = Math.max(240, Math.floor(maxGrid / 8) * 8);
 
   const [seed, setSeed] = useState(initialSeed);
   const puzzle = useMemo(

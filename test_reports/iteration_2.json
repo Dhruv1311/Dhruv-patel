@@ -1,0 +1,61 @@
+{
+  "summary": "Iteration 2 review of TrailLink Expo/React Native web app. VERIFIED that per-cell testIDs cell-{r}-{c} are now present on all grid cells and the grid renders correctly at 420x880. Verified button behaviors (undo / clear / reset / hint), timer ticking, pause (timer frozen during pause modal and resumed correctly), daily seed determinism (seed=2026-05-05 is identical across reloads), and invalid-start rejection. HOWEVER a CRITICAL bug blocks the full puzzle-solve flow: after the first successful tap (the starting checkpoint-1 cell), every subsequent adjacent tap is REJECTED, so the path never grows beyond length 1, the completion modal never appears, stats never increment and daily persistence cannot be exercised via tap-to-move.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "GridView tap-to-move path extension", "issue": "After the first tap (start at checkpoint #1) every subsequent adjacent tap is silently rejected. Path stays at length 1; MOVES chip stays at 1 after 6 sequential adjacent taps on the known solution path. This blocks full-solve, completion modal, stats increment, daily persistence, wall-blocking verification and hint-to-win verification.", "testID": "game-grid / cell-*-*", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [
+      {"flow": "Practice solve -> completion-modal -> recordSolve -> /stats", "issue": "Cannot reach completion modal because path never grows past 1 cell via taps. Consequently Total Solved remains 0, Perfect remains 0 after attempted solve.", "affected_testIDs": ["game-grid","hud-moves","completion-modal","stat-perfect"]},
+      {"flow": "Daily solve -> saveDailyRecord -> streak persistence on reload", "issue": "Blocked by same tap-to-move bug; could not complete a daily puzzle to verify streak persistence across reloads."}
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "GridView PanResponder", "issue": "PanResponder is created once via useRef(PanResponder.create(...)).current. Its handlers (onPanResponderGrant / onPanResponderMove) close over the tryAppend / cellFromXY functions from the FIRST render, which in turn closed over path=[]. After a successful first tap, React updates state and re-renders tryAppend with path=[cp1], but the PanResponder keeps calling the original stale tryAppend where path is still []. validateNextMove([], nextCell) only passes if nextCell is checkpoint-1, so every non-start tap is rejected silently. Note that path mutations made via React state setters (btn-undo, btn-clear, btn-reset, btn-hint) still work correctly because they do not go through the PanResponder."}
+    ]
+  },
+  "verified_flows": [
+    "Per-cell testIDs cell-0-0 .. cell-4-4 all present on 5x5 easy practice grid",
+    "Initial tap on non-checkpoint-1 cell is rejected (MOVES stays 0)",
+    "Initial tap on checkpoint-1 starts path (MOVES -> 1)",
+    "btn-undo removes last cell of path (path length -> 0)",
+    "btn-clear empties path",
+    "btn-reset clears path AND restores HINTS to 3 AND resets TIME to ~00:00",
+    "btn-hint decrements hints 3 -> 2 and adds first solution cell to path",
+    "game-pause opens pause modal; TIME frozen during ~3s pause (TIME 00:02 before pause == TIME 00:02 after pause); pause-resume restarts ticking",
+    "Daily seed determinism: /game?mode=daily&difficulty=medium&seed=2026-05-05 produces identical checkpoint numbers and grid HTML across two loads (deep equal signature)",
+    "Grid no longer renders at 0x0 size (iter 1 fix for useWindowDimensions confirmed)"
+  ],
+  "not_verified_due_to_bug": [
+    "Full puzzle solve via tap-to-move (blocked)",
+    "Completion modal contents: time, moves, hints=0, emoji grid, Share, Next/Practice, Back to Home",
+    "Stats increment after solve (Total Solved >=1, Perfect >=1)",
+    "AsyncStorage daily streak persistence across reload",
+    "Wall-blocking test — could not differentiate wall-rejection from the stale-closure rejection because both mechanisms reject the same taps",
+    "Invalid-move (non-adjacent) rejection past first cell — same reason"
+  ],
+  "test_report_links": [],
+  "action_items": [
+    "FIX the stale-closure bug in /app/frontend/src/components/GridView.tsx. Two clean options: (a) Recreate PanResponder via useMemo so it rebuilds whenever tryAppend / cellFromXY change: `const responder = useMemo(() => PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderGrant: ..., onPanResponderMove: ..., onPanResponderRelease: () => {} }), [tryAppend, cellFromXY, originXY.x, originXY.y]);`  OR (b) Keep a `pathRef = useRef(path)` + `useEffect(() => { pathRef.current = path; }, [path])` and have the responder handlers read `pathRef.current` inside a stable version of tryAppend that uses only refs (pathRef, wallsRef, cpsRef). Option (b) is lower risk since PanResponder identity stays stable.",
+    "After fix, re-run completion flow to verify completion-modal testIDs exist (completion-modal, completion-time, completion-moves, completion-hints, completion-share, completion-next, completion-home, completion-emoji). Current DOM contains none of these testIDs — either the modal was never shown OR its testIDs are missing. Please confirm testIDs match review-request spec.",
+    "After fix, re-verify wall blocking and non-adjacent rejection past the first cell, AsyncStorage daily streak persistence and stats Total/Perfect increment."
+  ],
+  "critical_code_review_comments": [
+    "GridView.tsx: responder captured via useRef(PanResponder.create(...)).current => handlers hold stale closures over tryAppend/path. This is the root cause of the blocked solve flow.",
+    "game.tsx onPathChange uses `setMoves((m) => m + Math.max(1, Math.abs(next.length - path.length)))` which reads the stale local `path` variable in the closure for magnitude. In the common case next.length differs from path.length by 1, so it still increments 1, which is fine, but it's a subtle foot-gun.",
+    "GridView.tsx line 149: setOriginXY inside measureInWindow each tap causes an extra re-render per tap; not harmful but unnecessary — measureInWindow result could be applied directly without setState.",
+    "validator.ts's validateNextMove correctly rejects non-checkpoint-1 first moves; this is why the stale-closure bug manifests as 'only first tap works'."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (offline-first)", "frontend": "~60% of listed flows verified; completion flow and everything downstream blocked by the tap-to-move stale-closure bug"},
+  "seed_data_creation": "Used deterministic seed TEST_SEED_1 (easy); generator transpile via /tmp/solve.js produced the 25-cell solution [(2,4),(2,3),(1,3),(1,4),(0,4),(0,3),(0,2),(1,2),(1,1),(0,1),(0,0),(1,0),(2,0),(3,0),(4,0),(4,1),(3,1),(2,1),(2,2),(3,2),(4,2),(4,3),(3,3),(3,4),(4,4)] with checkpoints at 1=(2,4) 2=(1,2) 3=(2,0) 4=(3,2) 5=(4,4) and walls (0,3)-(1,3), (3,2)-(3,3), (4,1)-(4,2), (3,1)-(3,2).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Viewport 420x880. Frontend URL https://gridconnect-play.preview.emergentagent.com . Enable Settings -> Tap to Move (settings-tap) before testing (tapToMove is stored in AsyncStorage; persists across reloads in same browser session). Use /game?mode=practice&difficulty=easy&seed=TEST_SEED_1 for deterministic 5x5 easy puzzle with the solution path above. To regenerate solution for other seeds, run: `cd /app/frontend && node /tmp/solve.js <seed> <difficulty>`. After the stale-closure fix, sequentially click cell-{r}-{c} in solution order with ~80-150ms delay; MOVES chip should increment each tap; after 25 taps the completion-modal should appear. Check completion-modal testIDs exist (completion-modal/time/moves/hints/share/next/home/emoji); report any missing. /stats screen testIDs confirmed working: stat-perfect present (stat-total-solved not verified — look it up via text 'Total Solved' if missing).",
+  "rca_of_issue": {
+    "bug": "Full puzzle solve is impossible via tap-to-move; only the first tap is accepted.",
+    "reproduction": "1) /settings -> enable Tap to Move. 2) /game?mode=practice&difficulty=easy&seed=TEST_SEED_1 . 3) Click cell-2-4 (checkpoint 1) — MOVES becomes 1 ✅. 4) Click cell-2-3 (adjacent, on solution, no wall) — MOVES stays 1 ❌ and path visibly does not extend.",
+    "root_cause": "In /app/frontend/src/components/GridView.tsx the PanResponder is created once via `useRef(PanResponder.create({...})).current`. Its onPanResponderGrant/Move handlers close over the mount-time `tryAppend`/`cellFromXY` callbacks, which in turn closed over the initial `path = []` state. After a successful tap React re-renders and produces a new `tryAppend` with the updated `path`, but the PanResponder keeps invoking the original stale one. validateNextMove([], cell) only returns ok for the checkpoint-1 cell, so every subsequent tap is silently rejected.",
+    "mitigation": "Either (a) rebuild the responder via useMemo with [tryAppend, cellFromXY, originXY.x, originXY.y] deps, or (b) introduce pathRef/wallsRef/cpsRef updated in useEffect and make the responder handlers read from those refs instead of closed-over state. Prefer (b) — keeps responder identity stable and avoids re-attaching panHandlers on every keystroke."
+  }
+}
