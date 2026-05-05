@@ -95,9 +95,9 @@ export function CompletionModal({
           </Text>
 
           <View style={styles.row}>
-            <Stat label="Time" value={fmtTime(summary.timeSeconds)} />
-            <Stat label="Moves" value={String(summary.moves)} />
-            <Stat label="Hints" value={String(summary.hintsUsed)} />
+            <Stat testID="completion-time" label="Time" value={fmtTime(summary.timeSeconds)} />
+            <Stat testID="completion-moves" label="Moves" value={String(summary.moves)} />
+            <Stat testID="completion-hints" label="Hints" value={String(summary.hintsUsed)} />
           </View>
           {summary.isDaily ? (
             <View style={styles.row}>
@@ -110,7 +110,7 @@ export function CompletionModal({
           ) : null}
 
           <View style={[styles.emojiBox, { backgroundColor: theme.colors.surfaceAlt }]}>
-            <Text style={[styles.emoji, { color: theme.colors.textPrimary }]}>
+            <Text testID="completion-emoji" style={[styles.emoji, { color: theme.colors.textPrimary }]}>
               {summary.emojiGrid}
             </Text>
           </View>
@@ -123,7 +123,7 @@ export function CompletionModal({
             onPress={summary.isDaily ? onPractice : onNext}
             variant="ghost"
           />
-          <Pressable testID="completion-close" onPress={onClose} style={styles.linkBtn}>
+          <Pressable testID="completion-home" onPress={onClose} style={styles.linkBtn}>
             <Text style={[styles.link, { color: theme.colors.textSecondary }]}>Back to Home</Text>
           </Pressable>
         </Animated.View>
@@ -132,10 +132,10 @@ export function CompletionModal({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, testID }: { label: string; value: string; testID?: string }) {
   const { theme } = useTheme();
   return (
-    <View style={[styles.stat, { backgroundColor: theme.colors.surfaceAlt }]}>
+    <View testID={testID} style={[styles.stat, { backgroundColor: theme.colors.surfaceAlt }]}>
       <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
       <Text style={[styles.statValue, { color: theme.colors.textPrimary }]}>{value}</Text>
     </View>

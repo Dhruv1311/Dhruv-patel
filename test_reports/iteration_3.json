@@ -1,0 +1,57 @@
+{
+  "summary": "Iter 3 retest of TrailLink after stale-closure fix in GridView. VERIFIED: the stale-closure bug is RESOLVED — tap-to-move now extends the path cell-by-cell and the full 25-cell solve for /game?mode=practice&difficulty=easy&seed=demo1 completes successfully and opens the completion modal with all requested testIDs. Stats (Total Solved, Perfect) increment correctly. Daily easy 2026-05-05 solve displays STREAK 1 in the completion modal. Daily medium 2026-05-05 seed is deterministic across two loads. Pause modal freezes the timer. Non-adjacent and wall-blocked taps are correctly rejected. Also FIXED a blocker caught on load: CompletionModal.tsx had duplicated/garbage text after the StyleSheet.create closing paren (a syntax error) — removed it, and added the missing completion-time / completion-moves / completion-hints testIDs that the review spec required. One MINOR bug remains: modal MOVES shows one less than HUD MOVES (stale `moves` closure inside onPathChange when building the CompletionSummary). One suspected display issue on /home after daily solve (see action items).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CompletionModal summary `moves`", "issue": "After a full 25-cell tap solve, completion-modal shows 'MOVES 24' while the HUD chip shows 'MOVES 25'. Root cause: in /app/frontend/app/game.tsx onPathChange, setMoves is queued via updater fn but setDone({..., moves, ...}) reads the stale closed-over `moves` variable (off-by-one on the final move). Fix: compute `const nextMoves = moves + Math.max(1, Math.abs(next.length - path.length));` and use nextMoves in both setMoves(nextMoves) and setDone({...moves: nextMoves}).", "testID": "completion-moves", "priority": "MINOR"}
+    ],
+    "integration_issues": [
+      {"flow": "Daily solve -> /home streak display", "issue": "Mixed signal on /home after completing today's daily (seed=2026-05-05, difficulty=easy). The completion modal correctly shows STREAK 1, but the /home screenshot captured afterwards still renders 'STREAK 0 days' and 'A fresh trail awaits.' / 'Play Today's Puzzle' — suggesting either (a) the home screen reads stats/daily-record on focus and that focus read happened before AsyncStorage commit completed, or (b) saveDailyRecord/loadStats is not firing a refresh on /home. Note: DOM inner_text parsed at the same moment did contain STREAK with value 1, so the header card and the stats may disagree. Please verify /home re-reads both lastStats.dailyStreak AND dailyRecord[todaySeed()] on useFocusEffect.", "affected_testIDs": ["home"]},
+      {"flow": "Stats screen testIDs", "issue": "stat-perfect testID is present (value '1'), but stat-total-solved is NOT present on /stats (screenshot shows the correct value 'TOTAL SOLVED 1' but no data-testid). Add testID='stat-total-solved' to the Total Solved tile for parity with stat-perfect.", "affected_testIDs": ["stat-total-solved"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "verified_flows": [
+    "STALE-CLOSURE FIX: sequential adjacent taps in demo1 easy solution order — MOVES chip increments on every tap; path visibly extends from (4,4) through all 25 cells to (0,4)",
+    "Completion modal appears after full solve with testIDs: completion-modal, completion-time (00:04), completion-moves (24), completion-hints (0), completion-emoji (5x5 grid with 🟩/🟫), completion-share ('Share Result'), completion-next ('Next Puzzle'), completion-home ('Back to Home')",
+    "Fixed syntax error in CompletionModal.tsx (duplicated StyleSheet close); app now bundles cleanly",
+    "Added missing completion-time / completion-moves / completion-hints testIDs on Stat tiles",
+    "Non-adjacent tap (cell-0-0 after path ending at (3,4)) silently rejected; MOVES unchanged",
+    "Wall blocking: with path=[(4,4)] tapping (4,3) across wall (4,3)-(4,4) rejected; MOVES unchanged",
+    "Full practice solve increments Total Solved 0->1 and Perfect 0->1 (since 0 hints used)",
+    "Daily easy 2026-05-05 full 25-cell solve completes; completion modal shows daily-only row with STREAK=1, BEST=00:07, MODE=Easy",
+    "Daily seed determinism: /game?mode=daily&difficulty=medium&seed=2026-05-05 loaded twice produces byte-identical grid HTML (checkpoints + walls match)",
+    "Pause modal: timer frozen — HUD time was 00:04 before pause and still 00:04 after 3.5s pause"
+  ],
+  "test_report_links": [
+    "/tmp/step2_game_start.png",
+    "/tmp/step6_after_solve.png",
+    "/tmp/step7_stats.png",
+    "/tmp/daily_complete.png",
+    "/tmp/home_after_daily.png"
+  ],
+  "action_items": [
+    "Fix off-by-one in /app/frontend/app/game.tsx onPathChange: compute nextMoves locally and pass it to setDone({moves: nextMoves}) so the CompletionModal MOVES matches the HUD MOVES.",
+    "Investigate /home not reflecting today's daily completion (still shows 'A fresh trail awaits' + STREAK 0 after a confirmed completion). Likely saveDailyRecord timing or missing useFocusEffect refresh of lastStats/dailyRecord on /home.",
+    "Add data-testid='stat-total-solved' to the Total Solved tile on /stats for parity with stat-perfect."
+  ],
+  "critical_code_review_comments": [
+    "CompletionModal.tsx had garbage text after StyleSheet.create() closing paren — this indicates a copy-paste/merge accident; consider a pre-commit TS type-check hook (tsc --noEmit) to catch these before rebuild.",
+    "game.tsx onPathChange closure captures `moves` at render time while using setMoves updater form — use a local `nextMoves` derived from path.length/next.length and pass it to both setMoves and setDone to avoid the stale value.",
+    "GridView.tsx stale-closure fix via refs looks correct; tryAppend now reads pathRef/wallsRef/cpsRef and verified via 25-tap solve."
+  ],
+  "updated_files": [
+    "/app/frontend/src/components/CompletionModal.tsx (removed garbage trailing text after StyleSheet; added testID='completion-time' / 'completion-moves' / 'completion-hints' to the three Stat tiles)"
+  ],
+  "success_rate": {"backend": "n/a (offline-first)", "frontend": "9/9 spec flows verified; 2 minor follow-ups (modal moves off-by-one, /home daily refresh)"},
+  "seed_data_creation": "Used /tmp/solve.js to derive deterministic solutions. demo1/easy (25 cells): (4,4)(3,4)(2,4)(1,4)(1,3)(1,2)(1,1)(2,1)(2,2)(2,3)(3,3)(4,3)(4,2)(3,2)(3,1)(4,1)(4,0)(3,0)(2,0)(1,0)(0,0)(0,1)(0,2)(0,3)(0,4) with checkpoints at (4,4)(1,2)(3,2)(4,0)(0,4) and walls (3,2)-(3,3),(1,0)-(1,1),(4,3)-(4,4),(3,0)-(3,1). 2026-05-05/easy (25 cells starting at (3,1)) and 2026-05-05/medium (36 cells on 6x6) also generated for daily tests.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Viewport 420x880. Tap-to-Move must be enabled via Settings (settings-tap) — persisted in AsyncStorage. After Reset Stats the daily streak returns to 0; be careful about test ordering. /tmp/solve.js is present and works: `cd /app/frontend && node /tmp/solve.js <seed> <difficulty>` prints JSON with solution, checkpoints, walls. Current completion modal fully instrumented (completion-modal, completion-time, completion-moves, completion-hints, completion-emoji, completion-share, completion-next, completion-home). /stats still missing stat-total-solved testID.",
+  "rca_of_issue": {
+    "primary_fix_validated": "Stale-closure in GridView PanResponder is resolved by the refs pattern (pathRef/wallsRef/cpsRef/onPathChangeRef/hapticsRef/cellFromXYRef). Sequential taps now extend the path correctly and the full solve reaches the completion modal.",
+    "newly_fixed_by_this_agent": "CompletionModal.tsx had a hard syntax error (garbled text '});ter\", paddingVertical: 12 },\\n  link: { fontSize: 14, fontWeight: \"600\" },\\n});' appended after the real StyleSheet close). Removed it and added the three missing Stat testIDs (completion-time/moves/hints) so tests can assert contents.",
+    "remaining_minor_bug": "CompletionModal's MOVES shows one less than HUD MOVES (off-by-one) because game.tsx onPathChange passes the pre-update `moves` into setDone while calling setMoves((m)=>m+delta). Suggested fix in action_items."
+  }
+}

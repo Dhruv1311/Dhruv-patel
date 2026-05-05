@@ -94,49 +94,55 @@ export function GridView({
     [cell, puzzle.size, size]
   );
 
-  const tryAppend = useCallback(
-    (target: Cell) => {
-      // If target equals last cell -> nothing.
-      if (path.length > 0 && cellsEqual(path[path.length - 1], target)) return;
-      // If target equals second-to-last -> backtrack (remove last).
-      if (path.length >= 2 && cellsEqual(path[path.length - 2], target)) {
-        const next = path.slice(0, -1);
-        onPathChange(next);
-        if (settings.haptics) Haptics.selectionAsync();
-        return;
-      }
-      // Otherwise must be adjacent + valid.
-      if (path.length === 0) {
-        const v = validateNextMove(path, target, walls, cps);
-        if (!v.ok) {
-          handleInvalid(v.reason ?? "invalid");
-          return;
-        }
-        onPathChange([target]);
-        if (settings.haptics) Haptics.selectionAsync();
-        return;
-      }
-      const last = path[path.length - 1];
-      if (!isAdjacent(last, target)) {
-        // Could be a far drag - ignore silently rather than spamming errors.
-        return;
-      }
-      const v = validateNextMove(path, target, walls, cps);
-      if (!v.ok) {
-        handleInvalid(v.reason ?? "invalid");
-        return;
-      }
-      const next = [...path, target];
-      onPathChange(next);
-      if (cps.has(cellKey(target))) {
-        onCheckpointReached?.();
-        if (settings.haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      } else if (settings.haptics) {
-        Haptics.selectionAsync();
-      }
-    },
-    [path, walls, cps, onPathChange, onCheckpointReached, settings.haptics, handleInvalid]
-  );
+  // Refs ensure the PanResponder closure always reads the LATEST values.
+  // Without this, the responder created on first render sees `path=[]` forever.
+  const pathRef = useRef(path);
+  const wallsRef = useRef(walls);
+  const cpsRef = useRef(cps);
+  const onPathChangeRef = useRef(onPathChange);
+  const onCheckpointRef = useRef(onCheckpointReached);
+  const handleInvalidRef = useRef(handleInvalid);
+  const cellFromXYRef = useRef(cellFromXY);
+  const hapticsRef = useRef(settings.haptics);
+  useEffect(() => { pathRef.current = path; }, [path]);
+  useEffect(() => { wallsRef.current = walls; }, [walls]);
+  useEffect(() => { cpsRef.current = cps; }, [cps]);
+  useEffect(() => { onPathChangeRef.current = onPathChange; }, [onPathChange]);
+  useEffect(() => { onCheckpointRef.current = onCheckpointReached; }, [onCheckpointReached]);
+  useEffect(() => { handleInvalidRef.current = handleInvalid; }, [handleInvalid]);
+  useEffect(() => { cellFromXYRef.current = cellFromXY; }, [cellFromXY]);
+  useEffect(() => { hapticsRef.current = settings.haptics; }, [settings.haptics]);
+
+  const tryAppend = useCallback((target: Cell) => {
+    const cur = pathRef.current;
+    const w = wallsRef.current;
+    const c = cpsRef.current;
+    const haptics = hapticsRef.current;
+    if (cur.length > 0 && cellsEqual(cur[cur.length - 1], target)) return;
+    if (cur.length >= 2 && cellsEqual(cur[cur.length - 2], target)) {
+      onPathChangeRef.current(cur.slice(0, -1));
+      if (haptics) Haptics.selectionAsync();
+      return;
+    }
+    if (cur.length === 0) {
+      const v = validateNextMove(cur, target, w, c);
+      if (!v.ok) { handleInvalidRef.current(v.reason ?? "invalid"); return; }
+      onPathChangeRef.current([target]);
+      if (haptics) Haptics.selectionAsync();
+      return;
+    }
+    const last = cur[cur.length - 1];
+    if (!isAdjacent(last, target)) return;
+    const v = validateNextMove(cur, target, w, c);
+    if (!v.ok) { handleInvalidRef.current(v.reason ?? "invalid"); return; }
+    onPathChangeRef.current([...cur, target]);
+    if (c.has(cellKey(target))) {
+      onCheckpointRef.current?.();
+      if (haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } else if (haptics) {
+      Haptics.selectionAsync();
+    }
+  }, []);
 
   // measure container origin on first touch
   const measureAndProcess = (
@@ -158,7 +164,7 @@ export function GridView({
       onPanResponderGrant: (e: GestureResponderEvent) => {
         const { pageX, pageY } = e.nativeEvent;
         measureAndProcess(pageX, pageY, (lx, ly) => {
-          const target = cellFromXY(lx, ly);
+          const target = cellFromXYRef.current(lx, ly);
           if (target) tryAppend(target);
         });
       },
@@ -166,7 +172,7 @@ export function GridView({
         const { pageX, pageY } = e.nativeEvent;
         const lx = pageX - originXY.x;
         const ly = pageY - originXY.y;
-        const target = cellFromXY(lx, ly);
+        const target = cellFromXYRef.current(lx, ly);
         if (target) tryAppend(target);
       },
       onPanResponderRelease: () => {},
