@@ -1,0 +1,236 @@
+{
+  "identity": {
+    "brand_name": "TrailLink",
+    "domain": "Mobile Puzzle Game (React Native + Expo)",
+    "mood": "Calm, premium, tactile, organic, minimal",
+    "theme_archetype": {
+      "light": "Archetype 1 (Organic & Earthy) - Terracotta, Sand, Forest",
+      "dark": "Archetype 5 (Jewel & Luxury with Neon accent) - Espresso, Amber, Sage"
+    },
+    "core_principles": [
+      "Tactile First: Everything feels like physical ceramic or wood pieces via subtle inner shadows and borders.",
+      "Asymmetrical Harmony: Use bento-style floating HUDs instead of rigid header bars.",
+      "Haptics over Audio: Every action (connect, wall hit, complete) is mapped to distinct haptic patterns.",
+      "Thumb-friendly: Critical controls (Undo, Hint, Pause) sit comfortably in the bottom safe area."
+    ],
+    "anti_patterns": [
+      "No generic tech-blue or tech-purple.",
+      "No thin, hard-to-tap UI elements. Minimum touch target 48x48.",
+      "No flat, lifeless grids. The grid must feel carved or embedded.",
+      "No resemblance to LinkedIn's Zip game. Use organic shapes and earthy warmth."
+    ]
+  },
+  "typography": {
+    "primary_display": {
+      "family": "Fraunces",
+      "usage": "Wordmark, Game Logo, Numbered Checkpoints, Massive Stats",
+      "weights": ["600", "800"]
+    },
+    "secondary_ui": {
+      "family": "Manrope",
+      "usage": "Body, HUD, Buttons, Labels, Settings",
+      "weights": ["400", "500", "700"]
+    },
+    "scale": {
+      "h1": { "size": "48px", "lineHeight": "1.1", "tracking": "-0.04em" },
+      "h2": { "size": "32px", "lineHeight": "1.2", "tracking": "-0.02em" },
+      "h3": { "size": "24px", "lineHeight": "1.3", "tracking": "-0.01em" },
+      "body_lg": { "size": "18px", "lineHeight": "1.5", "tracking": "0" },
+      "body": { "size": "16px", "lineHeight": "1.5", "tracking": "0" },
+      "label": { "size": "13px", "lineHeight": "1.2", "tracking": "0.05em", "textTransform": "uppercase" }
+    }
+  },
+  "color_system": {
+    "light": {
+      "background": "#F5F2EB",
+      "surface": "#FFFFFF",
+      "surface_alt": "#EAE5D9",
+      "text_primary": "#2C2A29",
+      "text_secondary": "#5C5855",
+      "accent_path": "#C8644A",
+      "accent_success": "#4A7055",
+      "grid_lines": "#DCD5C6",
+      "walls": "#1A1918",
+      "border": "#E1DBCB"
+    },
+    "dark": {
+      "background": "#1A1918",
+      "surface": "#242220",
+      "surface_alt": "#302E2C",
+      "text_primary": "#EAE5D9",
+      "text_secondary": "#A8A39C",
+      "accent_path": "#FFB042",
+      "accent_success": "#A8C7A3",
+      "grid_lines": "#383532",
+      "walls": "#000000",
+      "border": "#383532"
+    }
+  },
+  "spacing_and_layout": {
+    "grid_system": "8pt",
+    "screen_padding": 24,
+    "safe_area_bottom": 32,
+    "safe_area_top": 16,
+    "border_radii": {
+      "sm": 8,
+      "md": 16,
+      "lg": 24,
+      "pill": 9999
+    },
+    "shadows": {
+      "light": {
+        "soft_lift": "0 8px 24px rgba(44,42,41,0.08)",
+        "inner_carve": "inset 0 2px 4px rgba(44,42,41,0.06)"
+      },
+      "dark": {
+        "soft_lift": "0 8px 24px rgba(0,0,0,0.4)",
+        "inner_carve": "inset 0 2px 4px rgba(0,0,0,0.6)"
+      }
+    }
+  },
+  "component_specs": {
+    "GridCell": {
+      "shape": "Square, size calculated dynamically: (screenWidth - (padding*2)) / gridSize",
+      "style": "Subtle inner shadow to look 'carved' into the board.",
+      "background": "light.surface, dark.surface_alt",
+      "border": "1px solid (light.grid_lines, dark.grid_lines)",
+      "radius": 4
+    },
+    "PathSegment": {
+      "rendering": "SVG <Path> overlay or continuous rounded line",
+      "strokeWidth": 14,
+      "strokeLinecap": "round",
+      "strokeLinejoin": "round",
+      "color": "light.accent_path (Terracotta), dark.accent_path (Amber)",
+      "animation": "Smooth draw-in transition using Reanimated"
+    },
+    "Wall": {
+      "placement": "Absolute positioned between GridCells",
+      "thickness": 8,
+      "color": "light.walls (Charcoal), dark.walls (Pure Black)",
+      "radius": 4,
+      "style": "Slight drop shadow to appear raised above the grid surface."
+    },
+    "NumberedCheckpoint": {
+      "typography": "Fraunces 600, size 24px",
+      "container": "Circular inset within the GridCell",
+      "background_unvisited": "light.surface_alt, dark.surface",
+      "background_visited": "light.accent_success, dark.accent_success",
+      "text_unvisited": "light.text_primary, dark.text_primary",
+      "text_visited": "light.surface, dark.background"
+    },
+    "PrimaryButton": {
+      "height": 56,
+      "radius": 28,
+      "background": "light.accent_path, dark.accent_path",
+      "text_color": "light.surface, dark.background",
+      "typography": "Manrope 700, 18px",
+      "haptic": "impactMedium"
+    },
+    "IconButton": {
+      "size": 48,
+      "radius": 24,
+      "background": "light.surface, dark.surface_alt",
+      "icon_color": "light.text_primary, dark.text_primary",
+      "border": "1px solid (light.border, dark.border)",
+      "haptic": "impactLight"
+    },
+    "StatCard": {
+      "padding": 16,
+      "radius": 16,
+      "background": "light.surface, dark.surface",
+      "shadow": "soft_lift",
+      "layout": "Vertical stack: Label (Manrope, 13px, uppercase) -> Value (Fraunces, 32px)"
+    },
+    "DifficultyPill": {
+      "height": 36,
+      "radius": 18,
+      "padding_horizontal": 16,
+      "states": {
+        "active": { "bg": "light.text_primary, dark.text_primary", "text": "light.surface, dark.background" },
+        "inactive": { "bg": "transparent", "text": "light.text_secondary, dark.text_secondary", "border": "1px solid border" }
+      }
+    },
+    "CompletionModal": {
+      "type": "Bottom Sheet or Centered Card",
+      "radius": 32,
+      "padding": 32,
+      "background": "light.surface, dark.surface",
+      "elements": [
+        "Celebration Icon / Haptic burst",
+        "Time & Moves summary (Bento layout)",
+        "Emoji Grid preview (e.g. 🟩🟫🟩)",
+        "Share Button (PrimaryButton)"
+      ]
+    },
+    "HUDChip": {
+      "height": 40,
+      "radius": 20,
+      "padding_horizontal": 16,
+      "background": "light.surface_alt, dark.surface_alt",
+      "typography": "Manrope 600, 14px",
+      "layout": "Row: Icon + Text (Timer / Moves)"
+    }
+  },
+  "screen_blueprints": {
+    "Home": {
+      "layout": "Vertical Scroll",
+      "header": "Massive 'TrailLink' Wordmark (Fraunces, h1), Settings Icon (top right)",
+      "hero": "Daily Puzzle CTA Card - spans full width, terracotta/amber gradient background, shows current streak and 'Play Today's Grid' button.",
+      "sections": [
+        "Practice Mode Selector: Scrollable row of DifficultyPills (Easy 5x5, Medium 6x6, Hard 7x7)",
+        "Quick Stats row (2 columns: Games Played, Best Streak)",
+        "How to Play entry point"
+      ]
+    },
+    "Game": {
+      "layout": "Fixed fullscreen (no scroll)",
+      "header": "Floating row of HUDChips (Time, Moves) + Pause IconButton",
+      "body": "Centered Puzzle Grid container, respecting aspect ratio to remain perfectly square. Generous padding around grid.",
+      "footer": "Thumb-friendly control dock at bottom: [Undo] [Reset] [Hint]"
+    },
+    "HowToPlay": {
+      "layout": "Carousel or Vertical Scroll",
+      "content": "Step-by-step illustrated guide using elegant instructional diagrams. Focus on typography and generous spacing."
+    },
+    "Stats": {
+      "layout": "Grid Bento layout",
+      "content": "Cards for Total Solved, Current Streak, Best Times by Difficulty. Uses Manrope for labels and Fraunces for massive numbers."
+    },
+    "Settings": {
+      "layout": "List layout with distinct sections",
+      "content": "Theme toggle (Light/Dark/System), Haptics toggle, Clear Stats (destructive), Privacy/Terms links."
+    }
+  },
+  "motion_and_haptics": {
+    "haptics": {
+      "path_draw": "selection (light ticking as finger drags across cells)",
+      "wall_collision": "notificationError (sharp buzz)",
+      "checkpoint_reached": "impactLight (soft bump)",
+      "puzzle_complete": "notificationSuccess (triumphant double pulse)",
+      "button_press": "impactLight"
+    },
+    "motion": {
+      "path_drawing": "Instant follow finger, but trail line smooths out with Reanimated layout transitions.",
+      "modal_entry": "Spring animation from bottom, slightly overtensioned for a playful snap.",
+      "number_pop": "When a checkpoint is connected, the number scales up 1.2x then back to 1x (spring)."
+    }
+  },
+  "media": {
+    "splash_screen_bg": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/52a52e41-0de1-4d18-b447-9b6e2f46fd9a/images/27629ebc9b7cb18ef919898a78b56fa6054f7d7c945a96bc5e6a601410ef7c17.png",
+      "description": "Premium 3D ceramic texture in terracotta and sage for splash screen background."
+    },
+    "how_to_play_illustration": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/52a52e41-0de1-4d18-b447-9b6e2f46fd9a/images/0923013d898a3ffcc9a5fd18de5ed31c32fa2e9dd850cdb067864092e33d7e61.png",
+      "description": "Minimalist vector instructional diagram showing path connections on grid."
+    },
+    "home_texture": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/52a52e41-0de1-4d18-b447-9b6e2f46fd9a/images/6c2025166f024a71cebf76685ab1df8554b82ecf1c7544155d36b66a61ad5c4a.png",
+      "description": "Soft warm sand watercolor grain texture for Home screen background layering."
+    }
+  },
+  "testing": {
+    "instructions": "All interactive and key informational elements MUST include a 'testID' (React Native equivalent of data-testid) attribute, e.g. testID='home-daily-play-button'."
+  }
+}
