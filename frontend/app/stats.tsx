@@ -35,7 +35,7 @@ export default function StatsScreen() {
         </View>
 
         <View style={styles.row}>
-          <Card label="Total Solved" value={String(stats.totalSolved)} testID="stat-total" />
+          <Card label="Total Solved" value={String(stats.totalSolved)} testID="stat-total-solved" />
           <Card label="Perfect" value={String(stats.perfectSolves)} testID="stat-perfect" />
         </View>
         <View style={styles.row}>

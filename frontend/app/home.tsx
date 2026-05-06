@@ -91,7 +91,9 @@ export default function Home() {
         >
           <Text style={styles.dailyKicker}>Daily Puzzle · {today}</Text>
           <Text style={styles.dailyTitle}>
-            {dailyDone ? "Today's trail is yours." : "A fresh trail awaits."}
+            {dailyDone || stats.lastDailyDate === today
+              ? "Today's trail is yours."
+              : "A fresh trail awaits."}
           </Text>
           <View style={styles.dailyMetaRow}>
             <DailyMeta label="Streak" value={`${stats.dailyStreak} days`} />
@@ -101,7 +103,7 @@ export default function Home() {
           <View style={{ height: 12 }} />
           <PrimaryButton
             testID="home-daily-play-button"
-            label={dailyDone ? "Replay Today's Puzzle" : "Play Today's Puzzle"}
+            label={dailyDone || stats.lastDailyDate === today ? "Replay Today's Puzzle" : "Play Today's Puzzle"}
             onPress={goDaily}
             variant="success"
           />

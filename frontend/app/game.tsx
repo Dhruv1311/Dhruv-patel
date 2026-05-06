@@ -73,7 +73,9 @@ export default function Game() {
   }
 
   const onPathChange = async (next: Cell[]) => {
-    setMoves((m) => m + Math.max(1, Math.abs(next.length - path.length)));
+    const moveDelta = Math.max(1, Math.abs(next.length - path.length));
+    const nextMoves = moves + moveDelta;
+    setMoves(nextMoves);
     setPath(next);
     const w = isWin(puzzle, next);
     if (w.won) {
@@ -93,13 +95,13 @@ export default function Game() {
           completedAt: new Date().toISOString(),
           timeSeconds: elapsed,
           hintsUsed,
-          moves,
+          moves: nextMoves,
           emojiGrid: emoji,
         });
       }
       setDone({
         timeSeconds: elapsed,
-        moves,
+        moves: nextMoves,
         hintsUsed,
         difficulty,
         isDaily,
