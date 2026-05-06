@@ -1,18 +1,18 @@
 // GridView - the heart of the puzzle UI. Renders cells, walls, numbered
-// checkpoints, and the drawn path overlay (SVG). Handles both drag-to-draw
-// and tap-to-extend interactions.
+// checkpoints, and the drawn path overlay (SVG). Path is drawn via a
+// continuous swipe gesture so the trail flows smoothly under the finger
+// across multiple cells in one motion. Uses direct touch + pointer events
+// for reliable behaviour on both native and web preview.
 
 import React, { useMemo, useRef, useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  PanResponder,
-  GestureResponderEvent,
-  PanResponderGestureState,
   Animated,
   Easing,
-  LayoutChangeEvent,
+  Platform,
+  GestureResponderEvent,
 } from "react-native";
 import Svg, { Path, Circle } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -45,7 +45,6 @@ export function GridView({
   onInvalid,
   onCheckpointReached,
   size,
-  tapToMove,
   testID,
 }: Props) {
   const { theme, settings } = useTheme();
@@ -54,16 +53,6 @@ export function GridView({
   const cps = useMemo(() => buildCheckpointMap(puzzle), [puzzle]);
 
   const shake = useRef(new Animated.Value(0)).current;
-  const [originXY, setOriginXY] = useState({ x: 0, y: 0 });
-
-  const onLayout = (e: LayoutChangeEvent) => {
-    // Use measure instead - we need page coordinates. We do that in handler.
-    // Keep for fallback.
-    void e;
-  };
-
-  const containerRef = useRef<View>(null);
-
   const triggerShake = useCallback(() => {
     shake.setValue(0);
     Animated.sequence([
@@ -94,8 +83,7 @@ export function GridView({
     [cell, puzzle.size, size]
   );
 
-  // Refs ensure the PanResponder closure always reads the LATEST values.
-  // Without this, the responder created on first render sees `path=[]` forever.
+  // Refs so the touch callbacks always read the LATEST state.
   const pathRef = useRef(path);
   const wallsRef = useRef(walls);
   const cpsRef = useRef(cps);
@@ -113,6 +101,10 @@ export function GridView({
   useEffect(() => { cellFromXYRef.current = cellFromXY; }, [cellFromXY]);
   useEffect(() => { hapticsRef.current = settings.haptics; }, [settings.haptics]);
 
+  /** Try to extend / backtrack the path to `target` cell.
+   * Updates `pathRef` synchronously so multiple consecutive calls within
+   * the same tick (e.g. during one fast swipe across many cells) see the
+   * latest path before React re-renders. */
   const tryAppend = useCallback((target: Cell) => {
     const cur = pathRef.current;
     const w = wallsRef.current;
@@ -120,14 +112,18 @@ export function GridView({
     const haptics = hapticsRef.current;
     if (cur.length > 0 && cellsEqual(cur[cur.length - 1], target)) return;
     if (cur.length >= 2 && cellsEqual(cur[cur.length - 2], target)) {
-      onPathChangeRef.current(cur.slice(0, -1));
+      const next = cur.slice(0, -1);
+      pathRef.current = next;
+      onPathChangeRef.current(next);
       if (haptics) Haptics.selectionAsync();
       return;
     }
     if (cur.length === 0) {
       const v = validateNextMove(cur, target, w, c);
       if (!v.ok) { handleInvalidRef.current(v.reason ?? "invalid"); return; }
-      onPathChangeRef.current([target]);
+      const next = [target];
+      pathRef.current = next;
+      onPathChangeRef.current(next);
       if (haptics) Haptics.selectionAsync();
       return;
     }
@@ -135,7 +131,9 @@ export function GridView({
     if (!isAdjacent(last, target)) return;
     const v = validateNextMove(cur, target, w, c);
     if (!v.ok) { handleInvalidRef.current(v.reason ?? "invalid"); return; }
-    onPathChangeRef.current([...cur, target]);
+    const next = [...cur, target];
+    pathRef.current = next;
+    onPathChangeRef.current(next);
     if (c.has(cellKey(target))) {
       onCheckpointRef.current?.();
       if (haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -144,43 +142,116 @@ export function GridView({
     }
   }, []);
 
-  // measure container origin on first touch
-  const measureAndProcess = (
-    pageX: number,
-    pageY: number,
-    cb: (localX: number, localY: number) => void
-  ) => {
-    if (!containerRef.current) return;
-    containerRef.current.measureInWindow((px, py) => {
-      setOriginXY({ x: px, y: py });
-      cb(pageX - px, pageY - py);
-    });
-  };
+  // Container origin captured on touchstart for native; on web we use the
+  // event currentTarget bounding rect each move (always fresh).
+  const originRef = useRef({ x: 0, y: 0 });
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const containerRef = useRef<View>(null);
 
-  const responder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e: GestureResponderEvent) => {
-        const { pageX, pageY } = e.nativeEvent;
-        measureAndProcess(pageX, pageY, (lx, ly) => {
-          const target = cellFromXYRef.current(lx, ly);
-          if (target) tryAppend(target);
-        });
-      },
-      onPanResponderMove: (e: GestureResponderEvent, _g: PanResponderGestureState) => {
-        const { pageX, pageY } = e.nativeEvent;
-        const lx = pageX - originXY.x;
-        const ly = pageY - originXY.y;
-        const target = cellFromXYRef.current(lx, ly);
-        if (target) tryAppend(target);
-      },
-      onPanResponderRelease: () => {},
-    })
-  ).current;
+  /**
+   * Process a continuous gesture position. When the finger moves quickly we
+   * may skip cells between the last reported point and the current one;
+   * walk the line and call tryAppend for each crossed cell so the trail
+   * never has visual gaps.
+   */
+  const processPoint = useCallback((x: number, y: number) => {
+    const cur = cellFromXYRef.current(x, y);
+    const last = lastPointRef.current;
+    if (!last) {
+      if (cur) tryAppend(cur);
+    } else {
+      const dx = x - last.x;
+      const dy = y - last.y;
+      const dist = Math.hypot(dx, dy);
+      const stepPx = cell * 0.4;
+      const steps = Math.max(1, Math.ceil(dist / stepPx));
+      let prevK = "";
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const px = last.x + dx * t;
+        const py = last.y + dy * t;
+        const c = cellFromXYRef.current(px, py);
+        if (!c) continue;
+        const k = cellKey(c);
+        if (k === prevK) continue;
+        prevK = k;
+        tryAppend(c);
+      }
+    }
+    lastPointRef.current = { x, y };
+  }, [cell, tryAppend]);
 
-  // Tap-to-move: each tap extends the path to the tapped cell (must be valid).
-  // Implemented same as drag effectively.
+  // ───────────── Native touch responder ─────────────
+  const onResponderGrant = useCallback((e: GestureResponderEvent) => {
+    const { pageX, pageY } = e.nativeEvent;
+    if (containerRef.current && (containerRef.current as any).measureInWindow) {
+      (containerRef.current as any).measureInWindow((px: number, py: number) => {
+        originRef.current = { x: px, y: py };
+        processPoint(pageX - px, pageY - py);
+      });
+    } else {
+      processPoint(pageX, pageY);
+    }
+  }, [processPoint]);
+
+  const onResponderMove = useCallback((e: GestureResponderEvent) => {
+    const { pageX, pageY } = e.nativeEvent;
+    processPoint(pageX - originRef.current.x, pageY - originRef.current.y);
+  }, [processPoint]);
+
+  const onResponderRelease = useCallback(() => {
+    lastPointRef.current = null;
+  }, []);
+
+  // ───────────── Web pointer/mouse handlers ─────────────
+  // react-native-web's View doesn't pass through onPointerDown / onPointerMove,
+  // so we attach raw DOM listeners via the testID on the web platform.
+  const draggingRef = useRef(false);
+
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = (typeof document !== "undefined"
+      ? document.querySelector(`[data-testid="${testID ?? "game-grid"}"]`)
+      : null) as HTMLElement | null;
+    if (!node) return;
+
+    const getLocal = (e: PointerEvent | MouseEvent | Touch) => {
+      const rect = node.getBoundingClientRect();
+      return { x: (e as any).clientX - rect.left, y: (e as any).clientY - rect.top };
+    };
+
+    const onDown = (e: PointerEvent) => {
+      draggingRef.current = true;
+      e.preventDefault();
+      try { node.setPointerCapture(e.pointerId); } catch {}
+      const { x, y } = getLocal(e);
+      processPoint(x, y);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!draggingRef.current) return;
+      e.preventDefault();
+      const { x, y } = getLocal(e);
+      processPoint(x, y);
+    };
+    const onUp = (e: PointerEvent) => {
+      draggingRef.current = false;
+      lastPointRef.current = null;
+      try { node.releasePointerCapture(e.pointerId); } catch {}
+    };
+
+    node.addEventListener("pointerdown", onDown);
+    node.addEventListener("pointermove", onMove);
+    node.addEventListener("pointerup", onUp);
+    node.addEventListener("pointercancel", onUp);
+    node.addEventListener("pointerleave", onUp);
+    return () => {
+      node.removeEventListener("pointerdown", onDown);
+      node.removeEventListener("pointermove", onMove);
+      node.removeEventListener("pointerup", onUp);
+      node.removeEventListener("pointercancel", onUp);
+      node.removeEventListener("pointerleave", onUp);
+    };
+  }, [processPoint, testID]);
 
   // Build SVG path string
   const pathD = useMemo(() => {
@@ -203,17 +274,15 @@ export function GridView({
   // Render walls
   const wallEls: React.ReactNode[] = [];
   for (const w of puzzle.walls) {
-    const k = wallKey(w.a, w.b);
-    void k;
-    const horizontal = w.a.r !== w.b.r; // wall between vertically stacked cells -> visually horizontal
+    const horizontal = w.a.r !== w.b.r;
     if (horizontal) {
-      // wall lies between row a.r and a.r+1 across column a.c
       const top = (w.a.r + 1) * cell - 4;
       const left = w.a.c * cell + 4;
       const width = cell - 8;
       wallEls.push(
         <View
           key={`w-h-${w.a.r}-${w.a.c}`}
+          pointerEvents="none"
           style={{
             position: "absolute",
             top,
@@ -232,6 +301,7 @@ export function GridView({
       wallEls.push(
         <View
           key={`w-v-${w.a.r}-${w.a.c}`}
+          pointerEvents="none"
           style={{
             position: "absolute",
             top,
@@ -246,7 +316,7 @@ export function GridView({
     }
   }
 
-  // Cells
+  // Cells (with testIDs for E2E)
   const cellEls: React.ReactNode[] = [];
   for (let r = 0; r < puzzle.size; r++) {
     for (let c = 0; c < puzzle.size; c++) {
@@ -256,6 +326,7 @@ export function GridView({
         <View
           key={`c-${r}-${c}`}
           testID={`cell-${r}-${c}`}
+          pointerEvents="none"
           style={{
             position: "absolute",
             top: r * cell,
@@ -310,10 +381,22 @@ export function GridView({
 
   const shakeX = shake.interpolate({ inputRange: [-1, 1], outputRange: [-8, 8] });
 
+  // Web gets DOM listeners attached via useEffect; native gets the responder.
+  const nativeProps =
+    Platform.OS !== "web"
+      ? {
+          onStartShouldSetResponder: () => true,
+          onMoveShouldSetResponder: () => true,
+          onResponderGrant: onResponderGrant,
+          onResponderMove: onResponderMove,
+          onResponderRelease: onResponderRelease,
+          onResponderTerminate: onResponderRelease,
+        }
+      : {};
+
   return (
     <Animated.View
-      ref={containerRef}
-      onLayout={onLayout}
+      ref={containerRef as any}
       testID={testID}
       style={{
         width: size,
@@ -322,8 +405,9 @@ export function GridView({
         borderRadius: 16,
         overflow: "hidden",
         transform: [{ translateX: shakeX }],
+        ...(Platform.OS === "web" ? ({ touchAction: "none", userSelect: "none" } as any) : {}),
       }}
-      {...responder.panHandlers}
+      {...nativeProps}
     >
       {cellEls}
       <Svg
@@ -340,7 +424,7 @@ export function GridView({
             strokeLinecap="round"
             strokeLinejoin="round"
             fill="none"
-            opacity={0.85}
+            opacity={0.9}
           />
         ) : null}
         {path.length > 0 ? (
